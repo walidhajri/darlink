@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DarLink - دارك تلقاها أسهل</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f3f6fa;color:#183153}
+header{background:#1265c8;color:white;padding:22px;text-align:center}
+header h1{margin:0;font-size:30px}
+header p{margin:8px 0 0}
+main{max-width:850px;margin:20px auto;padding:14px}
+.card{background:white;padding:18px;border-radius:14px;margin-bottom:16px;box-shadow:0 2px 12px #0001}
+h2{font-size:20px;margin-top:0}
+input,select,textarea,button{width:100%;padding:13px;margin:7px 0;border:1px solid #d5deea;border-radius:9px;font-size:16px}
+button{background:#1265c8;color:white;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#e8f1ff;color:#1265c8}
+.listing{border:1px solid #e1e7ef;padding:14px;border-radius:10px;margin:12px 0}
+.price{color:#1265c8;font-weight:bold;font-size:20px}
+small{color:#718096}
+#message{padding:10px;color:#1265c8}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>DarLink</h1>
+<p>دارك تلقاها أسهل 🏠</p>
+</header>
+
+<main>
+<div id="message">مرحبا بيك في DarLink</div>
+
+<section class="card" id="auth">
+<h2>حسابك</h2>
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة السر">
+<button onclick="signUp()">إنشاء حساب جديد</button>
+<button class="secondary" onclick="signIn()">دخول</button>
+<button class="secondary hidden" id="logout" onclick="signOut()">خروج</button>
+<p id="userInfo"></p>
+</section>
+
+<section class="card">
+<h2>ابحث على عقار</h2>
+<select id="filterType">
+<option value="">كل أنواع العقارات</option>
+<option>شقة</option><option>منزل</option><option>فيلا</option>
+<option>أرض</option><option>محل تجاري</option>
+</select>
+<select id="filterGovernorate">
+<option value="">كل الولايات</option>
+<option>تونس</option><option>نابل</option><option>سوسة</option>
+<option>بنزرت</option><option>صفاقس</option><option>المنستير</option>
+<option>أريانة</option><option>بن عروس</option><option>منوبة</option>
+<option>زغوان</option><option>باجة</option><option>جندوبة</option>
+<option>الكاف</option><option>سليانة</option><option>القيروان</option>
+<option>القصرين</option><option>سيدي بوزيد</option><option>قفصة</option>
+<option>توزر</option><option>قبلي</option><option>قابس</option>
+<option>مدنين</option><option>تطاوين</option><option>المهدية</option>
+</select>
+<button onclick="loadListings()">بحث</button>
+</section>
+
+<section class="card">
+<h2>أضف إعلانك العقاري</h2>
+<p><small>يلزمك تعمل دخول قبل إضافة إعلان.</small></p>
+<input id="title" placeholder="عنوان الإعلان">
+<select id="propertyType">
+<option>شقة</option><option>منزل</option><option>فيلا</option>
+<option>أرض</option><option>محل تجاري</option><option>مكتب</option>
+</select>
+<select id="listingType">
+<option value="sale">للبيع</option>
+<option value="rent">للكراء</option>
+</select>
+<select id="governorate">
+<option value="">اختار الولاية</option>
+<option>تونس</option><option>نابل</option><option>سوسة</option>
+<option>بنزرت</option><option>صفاقس</option><option>المنستير</option>
+<option>أريانة</option><option>بن عروس</option><option>منوبة</option>
+<option>زغوان</option><option>باجة</option><option>جندوبة</option>
+<option>الكاف</option><option>سليانة</option><option>القيروان</option>
+<option>القصرين</option><option>سيدي بوزيد</option><option>قفصة</option>
+<option>توزر</option><option>قبلي</option><option>قابس</option>
+<option>مدنين</option><option>تطاوين</option><option>المهدية</option>
+</select>
+<input id="city" placeholder="المدينة أو المنطقة">
+<input id="price" type="number" placeholder="السعر بالدينار التونسي">
+<input id="area" type="number" placeholder="المساحة بالمتر المربع">
+<input id="phone" placeholder="رقم الهاتف">
+<textarea id="description" placeholder="وصف العقار"></textarea>
+<button onclick="addListing()">إرسال الإعلان للمراجعة</button>
+</section>
+
+<section class="card">
+<h2>العقارات المتوفرة</h2>
+<div id="listings">جاري تحميل الإعلانات...</div>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://ibgpjzujyjnmecuuncnb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_wWoM0-2Ey6e4t351agrPcQ_5jSpptxX";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+
+function msg(t){
+ document.getElementById("message").textContent=t;
+}
+
+async function refreshUser(){
+ const {data} = await db.auth.getUser();
+ currentUser = data.user;
+ document.getElementById("userInfo").textContent =
+ currentUser ? "متصل: "+currentUser.email : "موش مسجل الدخول";
+ document.getElementById("logout").classList.toggle("hidden",!currentUser);
+}
+
+async function signUp(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ if(!email || password.length<6){msg("اكتب بريد إلكتروني وكلمة سر من 6 أحرف على الأقل");return;}
+ const {error}=await db.auth.signUp({email,password});
+ if(error){msg(error.message);return;}
+ msg("تم التسجيل. تثبت من بريدك الإلكتروني إذا طلب منك التأكيد.");
+ await refreshUser();
+}
+
+async function signIn(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const {error}=await db.auth.signInWithPassword({email,password});
+ if(error){msg(error.message);return;}
+ await refreshUser();
+ msg("مرحبا بيك! دخلت بنجاح.");
+}
+
+async function signOut(){
+ await db.auth.signOut();
+ await refreshUser();
+ msg("خرجت من الحساب.");
+}
+
+async function addListing(){
+ if(!currentUser){msg("يلزمك تدخل لحسابك قبل إضافة إعلان.");return;}
+ const title=document.getElementById("title").value.trim();
+ const governorate=document.getElementById("governorate").value;
+ const price=Number(document.getElementById("price").value);
+ if(!title || !governorate || !price){msg("عمّر العنوان والولاية والسعر.");return;}
+ const listing={
+  owner_id:currentUser.id,
+  title,
+  property_type:document.getElementById("propertyType").value,
+  listing_type:document.getElementById("listingType").value,
+  governorate,
+  city:document.getElementById("city").value,
+  price,
+  area:Number(document.getElementById("area").value)||null,
+  phone:document.getElementById("phone").value,
+  description:document.getElementById("description").value,
+  status:"pending"
+ };
+ const {error}=await db.from("listings").insert(listing);
+ if(error){msg("تعذر إرسال الإعلان: "+error.message);return;}
+ msg("وصل إعلانك! يستنى موافقة الإدارة قبل النشر.");
+ document.getElementById("title").value="";
+ await loadListings();
+}
+
+function safe(s){
+ return String(s??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+async function loadListings(){
+ const type=document.getElementById("filterType").value;
+ const gov=document.getElementById("filterGovernorate").value;
+ let query=db.from("listings").select("*").eq("status","approved").order("created_at",{ascending:false});
+ if(type) query=query.eq("property_type",type);
+ if(gov) query=query.eq("governorate",gov);
+ const {data,error}=await query;
+ const box=document.getElementById("listings");
+ if(error){box.textContent="تعذر تحميل الإعلانات.";return;}
+ if(!data.length){box.textContent="ما فماش إعلانات منشورة توا.";return;}
+ box.innerHTML=data.map(x=>`
+ <div class="listing">
+ <h3>${safe(x.title)}</h3>
+ <div class="price">${Number(x.price).toLocaleString("fr-TN")} د.ت</div>
+ <p>${safe(x.property_type)} - ${safe(x.governorate)} ${safe(x.city)}</p>
+ <p>${safe(x.description)}</p>
+ <p>المساحة: ${safe(x.area||"غير محددة")} م²</p>
+ <p>للتواصل: ${safe(x.phone||"غير متوفر")}</p>
+ <small>${x.listing_type==="sale"?"للبيع":"للكراء"}</small>
+ </div>`).join("");
+}
+
+db.auth.onAuthStateChange(()=>{refreshUser();});
+refreshUser();
+loadListings();
+</script>
+</body>
+</html>
